@@ -98,12 +98,12 @@ If the database credential itself is what you want to eliminate, an AWS RDS or A
 
 ## Client IP behind the ingress
 
-**Most installs need nothing from this section.** Windmill records a request's client address in audit logs and keys its login rate limit on it. With `windmill.trustedProxies` left empty, the app believes `X-Forwarded-For` from loopback and the private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), where an ingress controller, a Gateway or a cloud load balancer reaches the pods from. So ingress-nginx, Traefik, an AWS ALB or a GKE/Azure load balancer in front of the chart records real client addresses out of the box.
+**Most installs need nothing from this section.** Windmill records a request's client address in audit logs, keys its login rate limit on it and checks it against token IP allowlists. With `windmill.trustedProxies` left empty, the app believes `X-Forwarded-For` from loopback and the private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), where an ingress controller, a Gateway or a cloud load balancer reaches the pods from. So ingress-nginx, Traefik, an AWS ALB or a GKE/Azure load balancer in front of the chart resolves real client addresses out of the box, allowlists included.
 
 Set something only in these cases:
 
 - **Cloudflare in front of the cluster.** Set `windmill.trustCloudflare: true`. Cloudflare's ranges are public, so they are never trusted by default; without it, a Cloudflare edge address is recorded as every client's. It applies to audit logs and login rate limits only: token IP allowlists behind Cloudflare see the edge, because any Cloudflare customer's Worker sends from the same ranges and can set `CF-Connecting-IP` when it calls an origin directly. For the same reason, never put Cloudflare's ranges in `windmill.trustedProxies`.
-- **Token IP allowlists (Enterprise).** An allowlist decides access, so it believes forwarding headers only from proxies you name: any pod on a private address, a job's included, could otherwise claim an allowed address. Set `windmill.trustedProxies` to the addresses your traffic arrives from, and both audit logs and allowlists use that list:
+- **Restricting trust to your actual proxies (recommended with token IP allowlists).** The default trusts every private address, so any pod on the cluster network, a Windmill job included, can name its own client address, an allowlisted one included. A leaked IP-restricted token stays restricted for an outsider, not for someone who can run a job. Set `windmill.trustedProxies` to the addresses your traffic arrives from to trust only them (the app logs a warning and the Client IP page shows one until you do):
 
   ```yaml
   windmill:
