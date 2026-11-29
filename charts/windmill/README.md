@@ -244,6 +244,8 @@ Windmill - Code-first platform for workflows, apps and AI agents
 | windmill.secondaryApiDomain | string | `""` | domain to use for the secondary api. Can be useful to have a secondary api domain that bypass a CDN like Cloudflare or similar. |
 | windmill.secondaryBaseDomain | string | `""` | secondary domain that duplicates all ingress routes from baseDomain. Useful for having multiple domains point to the same services. |
 | windmill.tag | string | `""` | windmill app image tag, will use the App version if not defined |
+| windmill.trustCloudflare | bool | `false` | also trust Cloudflare's published IP ranges (sets TRUST_CLOUDFLARE on the app). Enable it only when traffic reaches the cluster through Cloudflare, or Cloudflare's edge address is recorded as every client's. |
+| windmill.trustedProxies | string | `""` | proxies whose X-Forwarded-For the app believes, as a comma-separated list of IPs, CIDRs, hostnames or `private` (sets TRUSTED_PROXIES on the app). Leave empty for most installs: audit logs and login rate limits then already trust the private ranges your ingress controller or load balancer sits on. Set it to your proxies' addresses (e.g. the AWS ALB subnets `10.0.0.0/20,10.0.16.0/20`, or the ingress controller's pod CIDR) when token IP allowlists must see client addresses too; it then replaces the default for everything. See "Client IP behind the ingress" below. |
 | windmill.windmillExtra.affinity | object | `{}` | Affinity rules to apply to the pods |
 | windmill.windmillExtra.annotations | object | `{}` | Annotations to apply to the pods |
 | windmill.windmillExtra.containerSecurityContext | object | `{}` | Security context to apply to the container |
@@ -453,6 +455,27 @@ windmill:
 Repeat the volume keys for each component you run. With no `databaseUrlSecretName` and no `databaseSecret` the chart mounts nothing of its own at that path, so the volume you supply is the only one there.
 
 If the database credential itself is what you want to eliminate, an AWS RDS or Azure Postgres instance can authenticate the pod's own workload identity instead. Set the password component of the connection string to the sentinel `iamrds` (with `AWS_REGION`) or `entraid` (with `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_FEDERATED_TOKEN_FILE`) and Windmill Enterprise mints a short-lived token per connection, leaving no long-lived secret to protect.
+
+## Client IP behind the ingress
+
+**Most installs need nothing from this section.** Windmill records a request's client address in audit logs and keys its login rate limit on it. With `windmill.trustedProxies` left empty, the app believes `X-Forwarded-For` from loopback and the private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), where an ingress controller, a Gateway or a cloud load balancer reaches the pods from. So ingress-nginx, Traefik, an AWS ALB or a GKE/Azure load balancer in front of the chart records real client addresses out of the box.
+
+Set something only in these cases:
+
+- **Cloudflare in front of the cluster.** Set `windmill.trustCloudflare: true`. Cloudflare's ranges are public, so they are never trusted by default; without it, a Cloudflare edge address is recorded as every client's.
+- **Token IP allowlists (Enterprise).** An allowlist decides access, so it believes forwarding headers only from proxies you name: any pod on a private address, a job's included, could otherwise claim an allowed address. Set `windmill.trustedProxies` to the addresses your traffic arrives from, and both audit logs and allowlists use that list:
+
+  ```yaml
+  windmill:
+    # AWS Load Balancer Controller (target-type ip): the ALB's subnets
+    trustedProxies: "10.0.0.0/20,10.0.16.0/20"
+    # ingress-nginx or Traefik: the pod CIDR their pods get addresses from, e.g.
+    # trustedProxies: "10.244.0.0/16"
+  ```
+
+- **A load balancer in front of ingress-nginx.** ingress-nginx replaces `X-Forwarded-For` with its own peer unless told to keep it: set `use-forwarded-headers: "true"` and `proxy-real-ip-cidr` to the load balancer's ranges in its ConfigMap.
+
+The app's instance settings have a **Client IP** page (Instance settings → Authentication → Client IP) showing the address recorded for your own request, what is trusted, and any peer sending forwarding headers that is not. A peer that is not trusted is also logged once an hour, with what to add.
 
 ## Service accounts
 

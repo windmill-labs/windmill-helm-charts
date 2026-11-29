@@ -91,6 +91,10 @@ windmill:
   publicAppDomain: ""
   # -- domain to use for the secondary api. Can be useful to have a secondary api domain that bypass a CDN like Cloudflare or similar.
   secondaryApiDomain: ""
+  # -- proxies whose X-Forwarded-For the app believes, as a comma-separated list of IPs, CIDRs, hostnames or `private` (sets TRUSTED_PROXIES on the app). Leave empty for most installs: audit logs and login rate limits then already trust the private ranges your ingress controller or load balancer sits on. Set it to your proxies' addresses (e.g. the AWS ALB subnets `10.0.0.0/20,10.0.16.0/20`, or the ingress controller's pod CIDR) when token IP allowlists must see client addresses too; it then replaces the default for everything. See "Client IP behind the ingress" below.
+  trustedProxies: ""
+  # -- also trust Cloudflare's published IP ranges (sets TRUST_CLOUDFLARE on the app). Enable it only when traffic reaches the cluster through Cloudflare, or Cloudflare's edge address is recorded as every client's.
+  trustCloudflare: false
   # -- image pull policy for the app, worker, lsp and multiplayer containers
   imagePullPolicy: Always
 
