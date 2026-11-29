@@ -102,7 +102,7 @@ If the database credential itself is what you want to eliminate, an AWS RDS or A
 
 Set something only in these cases:
 
-- **Cloudflare in front of the cluster.** Set `windmill.trustCloudflare: true`. Cloudflare's ranges are public, so they are never trusted by default; without it, a Cloudflare edge address is recorded as every client's.
+- **Cloudflare in front of the cluster.** Set `windmill.trustCloudflare: true`. Cloudflare's ranges are public, so they are never trusted by default; without it, a Cloudflare edge address is recorded as every client's. It applies to audit logs and login rate limits only: token IP allowlists behind Cloudflare see the edge, because any Cloudflare customer's Worker sends from the same ranges and can set `CF-Connecting-IP` when it calls an origin directly.
 - **Token IP allowlists (Enterprise).** An allowlist decides access, so it believes forwarding headers only from proxies you name: any pod on a private address, a job's included, could otherwise claim an allowed address. Set `windmill.trustedProxies` to the addresses your traffic arrives from, and both audit logs and allowlists use that list:
 
   ```yaml
