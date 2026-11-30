@@ -91,9 +91,9 @@ windmill:
   publicAppDomain: ""
   # -- domain to use for the secondary api. Can be useful to have a secondary api domain that bypass a CDN like Cloudflare or similar.
   secondaryApiDomain: ""
-  # -- proxies whose X-Forwarded-For the app believes, as a comma-separated list of IPs, CIDRs, hostnames or `private` (sets TRUSTED_PROXIES on the app). Empty trusts loopback and the private ranges your ingress controller or load balancer sits on, so client addresses work out of the box, but then any pod on the private network (a Windmill job included) can name its own client address, token IP allowlists included. Set it to your proxies' addresses (e.g. the AWS ALB subnets `10.0.0.0/20,10.0.16.0/20`, or the ingress controller's pod CIDR) to trust only them. See "Client IP behind the ingress" below.
+  # -- pins the proxies whose X-Forwarded-For the app believes, as a comma-separated list of IPs, CIDRs, hostnames or `private` (sets TRUSTED_PROXIES on the app). Usually left empty and managed on the Client IP instance settings page instead (Windmill 1.892.0+); a value set here wins over the page, which then shows it read-only. With neither set, loopback and the private ranges are trusted, so client addresses work out of the box, but any pod on the private network (a Windmill job included) can then name its own client address. See "Client IP behind the ingress" below.
   trustedProxies: ""
-  # -- also trust Cloudflare's published IP ranges (sets TRUST_CLOUDFLARE on the app). Enable it only when traffic reaches the cluster through Cloudflare, or Cloudflare's edge address is recorded as every client's.
+  # -- pins trusting Cloudflare's published IP ranges (sets TRUST_CLOUDFLARE on the app). Usually left false and managed on the Client IP instance settings page instead (Windmill 1.892.0+); true here wins over the page. Needed only when traffic reaches the cluster through Cloudflare, or Cloudflare's edge address is recorded as every client's.
   trustCloudflare: false
   # -- image pull policy for the app, worker, lsp and multiplayer containers
   imagePullPolicy: Always
