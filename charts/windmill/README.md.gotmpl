@@ -102,7 +102,28 @@ If the database credential itself is what you want to eliminate, an AWS RDS or A
 
 **Configure it on the Client IP page.** From Windmill 1.892.0, the trusted proxies, Trust Cloudflare and the client IP header are instance settings, edited under Instance settings → Authentication → Client IP and applied live on every pod, with no restart or `helm upgrade`. The page shows the address recorded for your own request, what is trusted, and any peer sending forwarding headers that is not, with a button to trust it. A peer that is not trusted is also logged once an hour.
 
-**Pin them from Helm only when you want them in Git.** `windmill.trustedProxies` and `windmill.trustCloudflare: true` set `TRUSTED_PROXIES` and `TRUST_CLOUDFLARE` on the app. A variable that is set wins over the page, key by key, and the page shows its value read-only. Use them for GitOps-managed installs, to have trust in place before the first login, or on Windmill versions before 1.892.0, where they are the only way. Leave them unset to manage trust from the page. The client IP header has no chart value; pin it with `CLIENT_IP_HEADER` in `windmill.app.extraEnv` if you need to.
+**Or manage them as code with the operator.** They are ordinary instance settings, so with `windmill.operator.enabled` they go in `windmill.operator.instanceSpec.global_settings` with the rest of your instance config, the instance IP allowlist included:
+
+```yaml
+windmill:
+  operator:
+    enabled: true
+    instanceSpec:
+      global_settings:
+        base_url: "https://windmill.example.com"
+        trusted_proxies: "10.0.0.0/20,10.0.16.0/20"
+        trust_cloudflare: false
+        # client_ip_header: "CloudFront-Viewer-Address"
+        instance_ip_allowlist:
+          enabled: true
+          allowed: ["203.0.113.0/24"]
+          exempt:
+            - category: webhooks
+```
+
+The operator syncs the whole spec: a setting edited on the page is overwritten, or removed if the spec leaves it out, on the next sync, so let one of the two own these keys. A synced allowlist still needs trust naming your actual proxies, but it skips the page's lockout check (there is no request to check it against), so make sure `allowed` covers the addresses you reach Windmill from.
+
+**Or pin them from Helm.** `windmill.trustedProxies` and `windmill.trustCloudflare: true` set `TRUSTED_PROXIES` and `TRUST_CLOUDFLARE` on the app. A variable that is set wins over both the page and the operator, key by key, and the page shows its value read-only. Use them to have trust in place before the first login, or on Windmill versions before 1.892.0, where they are the only way. Leave them unset to manage trust from the page or the operator. The client IP header has no chart value; pin it with `CLIENT_IP_HEADER` in `windmill.app.extraEnv` if you need to.
 
 Set something only in these cases:
 
@@ -124,7 +145,7 @@ Set something only in these cases:
 
 On Enterprise, the same page can refuse every `/api/` request from an address outside a list, with exemptions for webhooks, HTTP routes, push callbacks, public apps, health checks and agent workers. It can be turned on only once the trusted proxies name your actual proxies rather than the private-range default, and the page refuses a save that would leave out your own address.
 
-That check covers saves on the page, not a `helm upgrade`: changing a pinned `windmill.trustedProxies` while the list is on can make your own requests resolve to an address outside it, so open the Client IP page after such a rollout. If you are locked out, turn the list off from the chart and restart the app pods:
+That check covers saves on the page, not a `helm upgrade` or an operator sync: changing a pinned `windmill.trustedProxies` or the synced trust while the list is on can make your own requests resolve to an address outside it, so open the Client IP page after such a rollout. If you are locked out, turn the list off from the chart and restart the app pods:
 
 ```yaml
 windmill:
