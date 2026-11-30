@@ -1,6 +1,6 @@
 # windmill
 
-![Version: 4.0.274](https://img.shields.io/badge/Version-4.0.274-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.824.1](https://img.shields.io/badge/AppVersion-1.824.1-informational?style=flat-square)
+![Version: 4.0.340](https://img.shields.io/badge/Version-4.0.340-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.891.0](https://img.shields.io/badge/AppVersion-1.891.0-informational?style=flat-square)
 
 Windmill - Code-first platform for workflows, apps and AI agents
 
@@ -244,6 +244,8 @@ Windmill - Code-first platform for workflows, apps and AI agents
 | windmill.secondaryApiDomain | string | `""` | domain to use for the secondary api. Can be useful to have a secondary api domain that bypass a CDN like Cloudflare or similar. |
 | windmill.secondaryBaseDomain | string | `""` | secondary domain that duplicates all ingress routes from baseDomain. Useful for having multiple domains point to the same services. |
 | windmill.tag | string | `""` | windmill app image tag, will use the App version if not defined |
+| windmill.trustCloudflare | bool | `false` | pins trusting Cloudflare's published IP ranges (sets TRUST_CLOUDFLARE on the app). Usually left false and managed on the Client IP instance settings page instead (Windmill 1.892.0+); true here wins over the page. Needed only when traffic reaches the cluster through Cloudflare, or Cloudflare's edge address is recorded as every client's. |
+| windmill.trustedProxies | string | `""` | pins the proxies whose X-Forwarded-For the app believes, as a comma-separated list of IPs, CIDRs, hostnames or `private` (sets TRUSTED_PROXIES on the app). Usually left empty and managed on the Client IP instance settings page instead (Windmill 1.892.0+); a value set here wins over the page, which then shows it read-only. With neither set, loopback and the private ranges are trusted, so client addresses work out of the box, but any pod on the private network (a Windmill job included) can then name its own client address. See "Client IP behind the ingress" below. |
 | windmill.windmillExtra.affinity | object | `{}` | Affinity rules to apply to the pods |
 | windmill.windmillExtra.annotations | object | `{}` | Annotations to apply to the pods |
 | windmill.windmillExtra.containerSecurityContext | object | `{}` | Security context to apply to the container |
@@ -453,6 +455,67 @@ windmill:
 Repeat the volume keys for each component you run. With no `databaseUrlSecretName` and no `databaseSecret` the chart mounts nothing of its own at that path, so the volume you supply is the only one there.
 
 If the database credential itself is what you want to eliminate, an AWS RDS or Azure Postgres instance can authenticate the pod's own workload identity instead. Set the password component of the connection string to the sentinel `iamrds` (with `AWS_REGION`) or `entraid` (with `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_FEDERATED_TOKEN_FILE`) and Windmill Enterprise mints a short-lived token per connection, leaving no long-lived secret to protect.
+
+## Client IP behind the ingress
+
+**Most installs need nothing from this section.** Windmill records a request's client address in audit logs, keys its login rate limit on it, and checks it against token IP allowlists and the instance IP allowlist. With nothing configured, the app believes `X-Forwarded-For` from loopback and the private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), where an ingress controller, a Gateway or a cloud load balancer reaches the pods from. So ingress-nginx, Traefik, an AWS ALB or a GKE/Azure load balancer in front of the chart resolves real client addresses out of the box.
+
+**Configure it on the Client IP page.** From Windmill 1.892.0, the trusted proxies, Trust Cloudflare and the client IP header are instance settings, edited under Instance settings → Authentication → Client IP and applied live on every pod, with no restart or `helm upgrade`. The page shows the address recorded for your own request, what is trusted, and any peer sending forwarding headers that is not, with a button to trust it. A peer that is not trusted is also logged once an hour.
+
+**Or manage them as code with the operator.** They are ordinary instance settings, so with `windmill.operator.enabled` they go in `windmill.operator.instanceSpec.global_settings` with the rest of your instance config, the instance IP allowlist included:
+
+```yaml
+windmill:
+  operator:
+    enabled: true
+    instanceSpec:
+      global_settings:
+        base_url: "https://windmill.example.com"
+        trusted_proxies: "10.0.0.0/20,10.0.16.0/20"
+        trust_cloudflare: false
+        # client_ip_header: "CloudFront-Viewer-Address"
+        instance_ip_allowlist:
+          enabled: true
+          allowed: ["203.0.113.0/24"]
+          exempt:
+            - category: webhooks
+```
+
+The operator syncs the whole spec: a setting edited on the page is overwritten, or removed if the spec leaves it out, on the next sync, so let one of the two own these keys. A synced allowlist still needs trust naming your actual proxies, but it skips the page's lockout check (there is no request to check it against), so make sure `allowed` covers the addresses you reach Windmill from.
+
+**Or pin them from Helm.** `windmill.trustedProxies` and `windmill.trustCloudflare: true` set `TRUSTED_PROXIES` and `TRUST_CLOUDFLARE` on the app. A variable that is set wins over both the page and the operator, key by key, and the page shows its value read-only. Use them to have trust in place before the first login, or on Windmill versions before 1.892.0, where they are the only way. Leave them unset to manage trust from the page or the operator. The client IP header has no chart value; pin it with `CLIENT_IP_HEADER` in `windmill.app.extraEnv` if you need to.
+
+Set something only in these cases:
+
+- **Cloudflare in front of the cluster.** Turn on Trust Cloudflare (or pin `windmill.trustCloudflare: true`). Cloudflare's ranges are public, so they are never trusted by default; without it, a Cloudflare edge address is recorded as every client's. It applies to audit logs and login rate limits only: IP allowlists behind Cloudflare see the edge, because any Cloudflare customer's Worker sends from the same ranges and can set `CF-Connecting-IP` when it calls an origin directly. For the same reason, never add Cloudflare's ranges to the trusted proxies (the page refuses them).
+- **Restricting trust to your actual proxies (recommended with token IP allowlists, required for the instance IP allowlist).** The default trusts every private address, so any pod on the cluster network, a Windmill job included, can name its own client address, an allowlisted one included. A leaked IP-restricted token stays restricted for an outsider, not for someone who can run a job. List the addresses your traffic arrives from as trusted proxies on the page (the app logs a warning and the page shows one until you do), or pin them:
+
+  ```yaml
+  windmill:
+    # AWS Load Balancer Controller (target-type ip): the ALB's subnets
+    trustedProxies: "10.0.0.0/20,10.0.16.0/20"
+    # ingress-nginx or Traefik: the pod CIDR their pods get addresses from, e.g.
+    # trustedProxies: "10.244.0.0/16"
+  ```
+
+- **A CDN that sends the client in a header of its own** (CloudFront's `CloudFront-Viewer-Address`, an nginx `X-Real-IP`). Set that header as the client IP header on the page, so only it is read from a trusted proxy.
+- **A load balancer in front of ingress-nginx.** ingress-nginx replaces `X-Forwarded-For` with its own peer unless told to keep it: set `use-forwarded-headers: "true"` and `proxy-real-ip-cidr` to the load balancer's ranges in its ConfigMap.
+
+### Instance IP allowlist
+
+On Enterprise, the same page can refuse every `/api/` request from an address outside a list, with exemptions for webhooks, HTTP routes, push callbacks, public apps, health checks and agent workers. It can be turned on only once the trusted proxies name your actual proxies rather than the private-range default, and the page refuses a save that would leave out your own address.
+
+That check covers saves on the page, not a `helm upgrade` or an operator sync: changing a pinned `windmill.trustedProxies` or the synced trust while the list is on can make your own requests resolve to an address outside it, so open the Client IP page after such a rollout. If you are locked out, turn the list off from the chart and restart the app pods:
+
+```yaml
+windmill:
+  app:
+    extraEnv:
+      - name: INSTANCE_IP_ALLOWLIST_DISABLED
+        value: "true"
+```
+
+Remove it once the list is fixed.
 
 ## Service accounts
 
