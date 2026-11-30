@@ -136,6 +136,14 @@ spec:
         - name: "PUBLIC_APP_DOMAIN"
           value: "{{ .Values.windmill.publicAppDomain }}"
         {{ end }}
+        {{- with .Values.windmill.trustedProxies }}
+        - name: "TRUSTED_PROXIES"
+          value: {{ . | quote }}
+        {{- end }}
+        {{- if .Values.windmill.trustCloudflare }}
+        - name: "TRUST_CLOUDFLARE"
+          value: "true"
+        {{- end }}
         {{ if .Values.enterprise.enabled }}
         - name : "METRICS_ADDR"
           value: "{{ .Values.enterprise.metricsAddr }}"
