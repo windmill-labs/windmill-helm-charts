@@ -255,6 +255,7 @@ Windmill - Code-first platform for workflows, apps and AI agents
 | windmill.windmillExtra.enableDebugger | bool | `true` | enable Debugger for debugging scripts |
 | windmill.windmillExtra.enableGateway | bool | `true` | enable Gateway reverse proxy (routes /ws/*, /ws_mp/*, /ws_debug/* via a single port) |
 | windmill.windmillExtra.enableLsp | bool | `true` | enable LSP (Language Server Protocol) for code completion |
+| windmill.windmillExtra.enableNsjail | string | follows `enterprise.nsjail` | run debugger and language server sessions in nsjail sandboxes. Leave unset to follow `enterprise.nsjail`. The container then needs the rights nsjail requires (for example `containerSecurityContext.privileged: true`); without them every session fails to start. |
 | windmill.windmillExtra.extraEnv | list | `[]` | Extra environment variables to apply to the pods |
 | windmill.windmillExtra.image | string | `""` | custom image (defaults to ghcr.io/windmill-labs/windmill-extra) |
 | windmill.windmillExtra.labels | object | `{}` | Labels to apply to the pods |
