@@ -762,6 +762,10 @@ windmill:
     # -- enable Debugger for debugging scripts
     enableDebugger: true
 
+    # -- run debugger and language server sessions in nsjail sandboxes. Leave unset to follow `enterprise.nsjail`. The container then needs the rights nsjail requires (for example `containerSecurityContext.privileged: true`); without them every session fails to start.
+    # @default -- follows `enterprise.nsjail`
+    enableNsjail:
+
     # -- enable Gateway reverse proxy (routes /ws/*, /ws_mp/*, /ws_debug/* via a single port)
     enableGateway: true
 
