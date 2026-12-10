@@ -290,7 +290,8 @@ Windmill - Code-first platform for workflows, apps and AI agents
 | windmill.workerGroups[0].hostAliases | list | `[]` | Host aliases to apply to the pods (overrides global hostAliases if set) |
 | windmill.workerGroups[0].image | string | `""` | Falls back to windmill.image when not set. |
 | windmill.workerGroups[0].initContainers | list | `[]` | Init containers |
-| windmill.workerGroups[0].isolationSecurity | string | `""` | Both turn nsjail on for the group and give up unshare PID isolation and the per-job out-of-memory kill. See "Running nsjail without privileged workers" in the README. |
+| windmill.workerGroups[0].isolationSecurity | string | `""` | Both turn nsjail on for the group (see `jobIsolation` for `userNamespaces`). A job that exceeds the memory limit takes the worker down unless the nodes' kubelet sets `singleProcessOOMKill: true`. See "Running nsjail without privileged workers" in the README. |
+| windmill.workerGroups[0].jobIsolation | string | `""` | `unshare` runs each job in its own user and PID namespace instead, without nsjail: jobs cannot see the worker or each other, but get no filesystem, network or resource sandbox. |
 | windmill.workerGroups[0].labels | object | `{}` | Labels to apply to the pods |
 | windmill.workerGroups[0].localhostProfiles | object | `{}` | A layer without a profile is `Unconfined`, since the runtime default blocks nsjail. |
 | windmill.workerGroups[0].mode | string | `"worker"` | `worker`, or `agent` for an agent worker (set AGENT_TOKEN and BASE_INTERNAL_URL in extraEnv). An agent group gets no database url, as env var or as file. |
