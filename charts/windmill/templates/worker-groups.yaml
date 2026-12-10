@@ -22,6 +22,13 @@ Normalize both into a list of objects that each carry a `name` field.
 {{- if not (has $isolationSecurity (list "" "capabilities" "userNamespaces")) }}
 {{- fail (printf "worker group %q: isolationSecurity must be \"capabilities\" or \"userNamespaces\", got %q" $v.name $isolationSecurity) }}
 {{- end }}
+{{- $jobIsolation := default "nsjail" $v.jobIsolation }}
+{{- if not (has $jobIsolation (list "nsjail" "unshare")) }}
+{{- fail (printf "worker group %q: jobIsolation must be \"nsjail\" or \"unshare\", got %q" $v.name $jobIsolation) }}
+{{- end }}
+{{- if and (eq $jobIsolation "unshare") (ne $isolationSecurity "userNamespaces") }}
+{{- fail (printf "worker group %q: jobIsolation \"unshare\" needs isolationSecurity \"userNamespaces\"" $v.name) }}
+{{- end }}
 {{- if and (eq $isolationSecurity "userNamespaces") (not (semverCompare ">=1.33-0" $.Capabilities.KubeVersion.Version)) }}
 {{- fail (printf "worker group %q: isolationSecurity \"userNamespaces\" needs Kubernetes 1.33 or later, this cluster is %s" $v.name $.Capabilities.KubeVersion.Version) }}
 {{- end }}
@@ -226,16 +233,23 @@ spec:
         - name: "FAVOR_UNSHARE_PID"
           value: "true"
         {{ end }}
-        {{ if $.Values.enterprise.nsjail }}
+        {{ if and $.Values.enterprise.nsjail (ne $jobIsolation "unshare") }}
         - name: "DISABLE_NSJAIL"
           value: "false"
         {{ end }}
         {{ end }}
-        {{- if $isolationSecurity }}
+        {{- if eq $jobIsolation "unshare" }}
+        - name: "DISABLE_NSJAIL"
+          value: "true"
+        - name: "ENABLE_UNSHARE_PID"
+          value: "true"
+        {{- else if $isolationSecurity }}
         {{- if not (and $.Values.enterprise.enabled $.Values.enterprise.nsjail) }}
         - name: "DISABLE_NSJAIL"
           value: "false"
         {{- end }}
+        {{- end }}
+        {{- if $isolationSecurity }}
         {{- if eq $isolationSecurity "capabilities" }}
         - name: "DISABLE_NUSER"
           value: "true"

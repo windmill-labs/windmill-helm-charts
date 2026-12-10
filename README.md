@@ -118,16 +118,32 @@ windmill:
 | Host devices | visible | hidden | hidden |
 | Privilege escalation | allowed | disallowed | disallowed |
 | Seccomp and AppArmor | none | `Unconfined`, or the profiles named in `localhostProfiles` | `Unconfined`, or the profiles named in `localhostProfiles` |
-| nsjail | optional | always on | always on |
-| Unshare PID isolation | works | not available | not available |
-| A job exceeds the memory limit | the job is killed | the worker pod is killed and restarts | the worker pod is killed and restarts |
+| nsjail | optional | always on | on by default; `jobIsolation: unshare` replaces it with unshare PID isolation |
+| Unshare PID isolation | works | not available | with `jobIsolation: unshare` (nested user namespace) |
+| A job exceeds the memory limit | the job is killed | the worker pod is killed and restarts, unless the nodes set `singleProcessOOMKill: true` | the worker pod is killed and restarts, unless the nodes set `singleProcessOOMKill: true` |
 | Needs on the nodes | nothing | nothing | Kubernetes 1.33+ with [user namespaces](https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/), volumes that support ID-mapped mounts, and on Ubuntu 23.10+ the AppArmor profile |
 | [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/) | needs `privileged` | needs an exemption for `SYS_ADMIN` | `baseline` on Kubernetes 1.35+ with both profiles |
 
 What to know before switching a group:
 
-- **nsjail is always on for these groups.** The chart sets `DISABLE_NSJAIL=false` on them, whatever the **Job isolation** instance setting says, because unshare PID isolation does not start in these containers: without nsjail their jobs would run with no isolation.
-- **A job that runs out of memory takes its worker down with it.** The pod restarts and the job is retried until it fails on its restart limit; other jobs running on that worker are interrupted. Setting `singleProcessOOMKill: true` in the kubelet configuration of the nodes restores the per-job kill. This is the same behavior as `privileged: false`.
+- **nsjail is on for these groups by default.** The chart sets `DISABLE_NSJAIL=false` on them, whatever the **Job isolation** instance setting says, because the root-only unshare PID isolation of privileged workers does not start in these containers: without nsjail their jobs would run with no isolation.
+- **`userNamespaces` groups can use unshare instead of nsjail** with `jobIsolation: unshare`. Each job then runs in its own nested user and PID namespace (`unshare --user --map-root-user --pid --fork --mount-proc`, which needs no privilege), so it cannot see the worker process or the other jobs, but it gets none of nsjail's filesystem, network and resource limits. Use it when the group's scripts are trusted not to attack each other and nsjail's restrictions get in the way; the worker itself stays unprivileged and in a user namespace either way. The chart sets `DISABLE_NSJAIL=true` and `ENABLE_UNSHARE_PID=true`; a **Job isolation** instance setting of nsjail still turns nsjail on.
+
+  ```yaml
+        isolationSecurity: userNamespaces
+        jobIsolation: unshare
+  ```
+
+- **A job that runs out of memory takes its worker down with it, unless the nodes set `singleProcessOOMKill: true`.** By default the pod restarts and the job is retried until it fails on its restart limit; other jobs running on that worker are interrupted. This is the same behavior as `privileged: false`. Setting `singleProcessOOMKill: true` in the kubelet configuration of the nodes restores the per-job kill, since jobs already carry the highest `oom_score_adj`. On EKS AL2023 nodes, for example, in the launch template's user data:
+
+  ```yaml
+  apiVersion: node.eks.aws/v1alpha1
+  kind: NodeConfig
+  spec:
+    kubelet:
+      config:
+        singleProcessOOMKill: true
+  ```
 - **Seccomp and AppArmor are `Unconfined` by default**, because the runtime's default profiles block nsjail. `localhostProfiles` names profiles installed on the nodes instead. The [profiles in `nsjail-security-profiles/`](nsjail-security-profiles/) are the runtime defaults plus what nsjail needs, with the steps to install them:
 
   ```yaml
