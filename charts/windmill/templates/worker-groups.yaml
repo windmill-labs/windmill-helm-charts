@@ -32,6 +32,9 @@ Normalize both into a list of objects that each carry a `name` field.
 {{- if and (eq $isolationSecurity "userNamespaces") (not (semverCompare ">=1.33-0" $.Capabilities.KubeVersion.Version)) }}
 {{- fail (printf "worker group %q: isolationSecurity \"userNamespaces\" needs Kubernetes 1.33 or later, this cluster is %s" $v.name $.Capabilities.KubeVersion.Version) }}
 {{- end }}
+{{- if and $isolationSecurity (or (dig "privileged" false (default dict $v.securityContext)) (dig "privileged" false (default dict $v.containerSecurityContext))) }}
+{{- fail (printf "worker group %q: isolationSecurity %q runs the worker unprivileged; remove privileged: true from its securityContext/containerSecurityContext" $v.name $isolationSecurity) }}
+{{- end }}
 {{- /* Before Kubernetes 1.30 the AppArmor profile is only read from this pod annotation. */ -}}
 {{- $podAnnotations := merge (dict) (default dict $v.annotations) }}
 {{- if and $isolationSecurity (not (include "windmill.hasAppArmorField" $)) }}

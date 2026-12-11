@@ -15,6 +15,8 @@ Worker groups accept `isolationSecurity` (`capabilities` or `userNamespaces`) to
 
 Since chart 4.0.361, a `userNamespaces` worker group can set `jobIsolation: unshare` to isolate its jobs with unshare PID isolation instead of nsjail. Nothing changes for groups that do not set it.
 
+Since chart 4.0.363, a worker group that sets `isolationSecurity` and also sets `privileged: true` in its `securityContext` or `containerSecurityContext` fails to render with a message naming the group. Before, the override was merged into the unprivileged context and the API server rejected the Deployment (`cannot set allowPrivilegeEscalation to false and privileged to true`) in the middle of the upgrade.
+
 `windmill.databaseUrlFilePath` defaults to `/run/secrets/windmill/database-url` instead of `/etc/windmill/secrets/database-url`. nsjail exposes the worker's `/etc` to jobs, so with `databaseUrlAsFile` a job on an nsjail worker group could read the connection string at the old path. If you set the path yourself under `/etc`, `/usr`, `/bin` or `/lib`, move it. If you supply the file with your own volume and relied on the default path, either move your volume to the new directory or set `databaseUrlFilePath` to where you mount it.
 
 Worker groups with `mode: agent` no longer get the database url, as `DATABASE_URL` or as a mounted file: an agent worker only talks to the API.
