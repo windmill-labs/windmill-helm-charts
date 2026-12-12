@@ -144,6 +144,10 @@ spec:
         - name: "TRUST_CLOUDFLARE"
           value: "true"
         {{- end }}
+        {{- with .Values.windmill.clientIpHeader }}
+        - name: "CLIENT_IP_HEADER"
+          value: {{ . | quote }}
+        {{- end }}
         {{ if .Values.enterprise.enabled }}
         - name : "METRICS_ADDR"
           value: "{{ .Values.enterprise.metricsAddr }}"

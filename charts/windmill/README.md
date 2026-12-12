@@ -175,6 +175,7 @@ Windmill - Code-first platform for workflows, apps and AI agents
 | windmill.appReplicas | int | `2` | replica for the application app |
 | windmill.baseDomain | string | `"windmill"` | domain as shown in browser. url of ths service is at: {baseProtocol}://{baseDomain} |
 | windmill.baseProtocol | string | `"http"` | protocol as shown in browser, change to https etc based on your endpoint/ingress configuration, this variable and `baseDomain` are used as part of the BASE_URL environment variable in app and worker container |
+| windmill.clientIpHeader | string | `""` | pins the header the app reads the client address from, such as `CF-Connecting-IP` or `CloudFront-Viewer-Address` (sets CLIENT_IP_HEADER on the app). Usually left empty and managed on the Client IP instance settings page instead (Windmill 1.892.0+); a value set here wins over the page. It is read instead of X-Forwarded-For, only from a trusted proxy, and it applies to IP allowlists too. A load balancer passes a client's own header through, so behind Cloudflare set it only once the origin accepts nothing but your zone: see "Cloudflare with the instance IP allowlist" below. |
 | windmill.cookieDomain | string | `""` | domain to use for the cookies. Use it if windmill is hosted on a subdomain and you need to share the cookies with the hub for instance |
 | windmill.databaseSecret | bool | `false` | whether to create a secret containing the value of databaseUrl |
 | windmill.databaseUrl | string | `"postgres://postgres:windmill@windmill-postgresql/windmill?sslmode=disable"` | Postgres URI, pods will crashloop if database is unreachable, sets DATABASE_URL environment variable in app and worker container |
@@ -485,11 +486,11 @@ windmill:
 
 The operator syncs the whole spec: a setting edited on the page is overwritten, or removed if the spec leaves it out, on the next sync, so let one of the two own these keys. A synced allowlist still needs trust naming your actual proxies, but it skips the page's lockout check (there is no request to check it against), so make sure `allowed` covers the addresses you reach Windmill from.
 
-**Or pin them from Helm.** `windmill.trustedProxies` and `windmill.trustCloudflare: true` set `TRUSTED_PROXIES` and `TRUST_CLOUDFLARE` on the app. A variable that is set wins over both the page and the operator, key by key, and the page shows its value read-only. Use them to have trust in place before the first login, or on Windmill versions before 1.892.0, where they are the only way. Leave them unset to manage trust from the page or the operator. The client IP header has no chart value; pin it with `CLIENT_IP_HEADER` in `windmill.app.extraEnv` if you need to.
+**Or pin them from Helm.** `windmill.trustedProxies` and `windmill.trustCloudflare: true` set `TRUSTED_PROXIES` and `TRUST_CLOUDFLARE` on the app. A variable that is set wins over both the page and the operator, key by key, and the page shows its value read-only. Use them to have trust in place before the first login, or on Windmill versions before 1.892.0, where they are the only way. Leave them unset to manage trust from the page or the operator. `windmill.clientIpHeader` sets `CLIENT_IP_HEADER` the same way.
 
 Set something only in these cases:
 
-- **Cloudflare in front of the cluster.** Turn on Trust Cloudflare (or pin `windmill.trustCloudflare: true`). Cloudflare's ranges are public, so they are never trusted by default; without it, a Cloudflare edge address is recorded as every client's. It applies to audit logs and login rate limits only: IP allowlists behind Cloudflare see the edge, because any Cloudflare customer's Worker sends from the same ranges and can set `CF-Connecting-IP` when it calls an origin directly. For the same reason, never add Cloudflare's ranges to the trusted proxies (the page refuses them).
+- **Cloudflare in front of the cluster.** Turn on Trust Cloudflare (or pin `windmill.trustCloudflare: true`). Cloudflare's ranges are public, so they are never trusted by default; without it, a Cloudflare edge address is recorded as every client's. It applies to audit logs and login rate limits only: IP allowlists behind Cloudflare see the edge, because any Cloudflare customer's Worker sends from the same ranges and can set `CF-Connecting-IP` when it calls an origin directly. For the same reason, never add Cloudflare's ranges to the trusted proxies (the page refuses them). To use an IP allowlist behind Cloudflare, see [Cloudflare with the instance IP allowlist](#cloudflare-with-the-instance-ip-allowlist).
 - **Restricting trust to your actual proxies (recommended with token IP allowlists, required for the instance IP allowlist).** The default trusts every private address, so any pod on the cluster network, a Windmill job included, can name its own client address, an allowlisted one included. A leaked IP-restricted token stays restricted for an outsider, not for someone who can run a job. List the addresses your traffic arrives from as trusted proxies on the page (the app logs a warning and the page shows one until you do), or pin them:
 
   ```yaml
@@ -518,6 +519,29 @@ windmill:
 ```
 
 Remove it once the list is fixed.
+
+### Cloudflare with the instance IP allowlist
+
+Trust Cloudflare alone does not make IP allowlists work behind Cloudflare: they still see Cloudflare's edge, so an instance IP allowlist refuses every request. Naming `CF-Connecting-IP` as the client IP header fixes that only if the origin can tell your zone's traffic from anyone else's. The header is read from a trusted proxy, and your load balancer or ingress is that proxy: it passes along whatever header a client sent. A client reaching the origin directly, or any Cloudflare customer's Worker (which a firewall limited to Cloudflare's ranges lets in), could then name an allowlisted address.
+
+Make the origin accept only your zone, then name the header:
+
+1. **Cloudflare:** turn on per-hostname [authenticated origin pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/) with a client certificate from your own CA. Cloudflare's default origin-pull certificate is shared by every Cloudflare customer, so it proves nothing about your zone.
+2. **Origin:** require that certificate on every path to the instance:
+   - AWS Load Balancer Controller: an ALB trust store holding your CA, then
+     `alb.ingress.kubernetes.io/mutual-authentication: '[{"port": 443, "mode": "verify", "trustStore": "<trust store ARN>"}]'`.
+     It is a listener setting, so every host in the same ALB group must come through Cloudflare with origin pulls on.
+   - ingress-nginx: `nginx.ingress.kubernetes.io/auth-tls-secret` (a Secret holding your CA's `ca.crt`), `auth-tls-verify-client: "on"`.
+   Remove any other route to the app, such as a second ingress or a host that is not proxied.
+3. **Windmill:** set the client IP header to `CF-Connecting-IP` on the page, or pin it:
+
+   ```yaml
+   windmill:
+     trustedProxies: "10.0.0.0/20,10.0.16.0/20" # your load balancer's or ingress's addresses
+     clientIpHeader: "CF-Connecting-IP"
+   ```
+
+Clients that reach Cloudflare over IPv6 arrive with their IPv6 address, so list those in the allowlist too.
 
 ## Service accounts
 
