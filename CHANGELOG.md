@@ -17,6 +17,8 @@ Since chart 4.0.361, a `userNamespaces` worker group can set `jobIsolation: unsh
 
 Since chart 4.0.363, a worker group that sets `isolationSecurity` and also sets `privileged: true` in its `securityContext` or `containerSecurityContext` fails to render with a message naming the group. Before, the override was merged into the unprivileged context and the API server rejected the Deployment (`cannot set allowPrivilegeEscalation to false and privileged to true`) in the middle of the upgrade.
 
+Since chart 4.0.365, `windmill.clientIpHeader` sets `CLIENT_IP_HEADER` on the app. Behind Cloudflare with an IP allowlist, set it to `CF-Connecting-IP` only once the origin accepts nothing but your zone: see [Cloudflare with the instance IP allowlist](charts/windmill/README.md#cloudflare-with-the-instance-ip-allowlist). Nothing changes when it is left empty.
+
 `windmill.databaseUrlFilePath` defaults to `/run/secrets/windmill/database-url` instead of `/etc/windmill/secrets/database-url`. nsjail exposes the worker's `/etc` to jobs, so with `databaseUrlAsFile` a job on an nsjail worker group could read the connection string at the old path. If you set the path yourself under `/etc`, `/usr`, `/bin` or `/lib`, move it. If you supply the file with your own volume and relied on the default path, either move your volume to the new directory or set `databaseUrlFilePath` to where you mount it.
 
 Worker groups with `mode: agent` no longer get the database url, as `DATABASE_URL` or as a mounted file: an agent worker only talks to the API.
