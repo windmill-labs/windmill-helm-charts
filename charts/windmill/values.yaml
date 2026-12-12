@@ -95,6 +95,8 @@ windmill:
   trustedProxies: ""
   # -- pins trusting Cloudflare's published IP ranges (sets TRUST_CLOUDFLARE on the app). Usually left false and managed on the Client IP instance settings page instead (Windmill 1.892.0+); true here wins over the page. Needed only when traffic reaches the cluster through Cloudflare, or Cloudflare's edge address is recorded as every client's.
   trustCloudflare: false
+  # -- pins the header the app reads the client address from, such as `CF-Connecting-IP` or `CloudFront-Viewer-Address` (sets CLIENT_IP_HEADER on the app). Usually left empty and managed on the Client IP instance settings page instead (Windmill 1.892.0+); a value set here wins over the page. It is read instead of X-Forwarded-For, only from a trusted proxy, and it applies to IP allowlists too. A load balancer passes a client's own header through, so behind Cloudflare set it only once the origin accepts nothing but your zone: see "Cloudflare with the instance IP allowlist" below.
+  clientIpHeader: ""
   # -- image pull policy for the app, worker, lsp and multiplayer containers
   imagePullPolicy: Always
 
