@@ -2,6 +2,38 @@ apiVersion: v1
 entries:
   windmill:
   - apiVersion: v2
+    appVersion: 1.911.0
+    created: "2026-12-16T20:53:51.205746875Z"
+    dependencies:
+    - condition: minio.enabled
+      name: minio
+      repository: https://charts.min.io/
+      version: 5.4.0
+    description: Windmill - Code-first platform for workflows, apps and AI agents
+    digest: b908c7d0c91fd5ecf07ff8ddf3b530b6ed7069a7b4319a7b9f706b85b210f851
+    home: https://www.windmill.dev/
+    icon: https://www.windmill.dev/img/windmill.svg
+    keywords:
+    - windmill
+    - scripts
+    - flows
+    - workflows
+    - engine
+    - internal
+    - apps
+    - open-source
+    maintainers:
+    - email: ruben@windmill.dev
+      name: windmill
+      url: https://www.windmill.dev/
+    name: windmill
+    sources:
+    - https://github.com/windmill-labs/windmill-helm-charts.git
+    type: application
+    urls:
+    - https://github.com/windmill-labs/windmill-helm-charts/releases/download/windmill-4.0.370/windmill-4.0.370.tgz
+    version: 4.0.370
+  - apiVersion: v2
     appVersion: 1.910.1
     created: "2026-12-16T15:36:06.950198943Z"
     dependencies:
@@ -37648,4 +37680,4 @@ entries:
     urls:
     - https://github.com/windmill-labs/windmill-helm-charts/releases/download/windmill-0.1.0/windmill-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-16T15:36:06.951958326Z"
+generated: "2026-12-16T20:53:51.207128858Z"
