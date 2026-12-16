@@ -1,8 +1,8 @@
 apiVersion: v2
 name: windmill
 type: application
-version: 4.0.368
-appVersion: 1.909.0
+version: 4.0.369
+appVersion: 1.910.1
 dependencies:
   - condition: minio.enabled
     name: minio
