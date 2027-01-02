@@ -21,6 +21,20 @@ is unset, image references render exactly as before.
 
 Marketplace customers only receive a new Windmill version when a new bundle is submitted.
 
+Before step 1, check that the release's images are free of the CVEs the new bundle is meant to fix
+(Microsoft scans every image in the bundle). Each Windmill release carries the Trivy reports of its
+images. For bundle 1.0.2 this must print nothing:
+
+```bash
+V=$(awk '/^appVersion:/{print $2}' ../charts/windmill/Chart.yaml)
+D=$(mktemp -d)
+gh release download v$V -R windmill-labs/windmill -D "$D" \
+  -p windmill-ee.trivy.json -p windmill-extra.trivy.json &&
+jq -r '.ArtifactName as $i | .Results[] | .Target as $t | .Vulnerabilities[]?
+  | select(.VulnerabilityID | IN("CVE-2023-49092","CVE-2026-137197","CVE-2026-137198","CVE-2026-137199"))
+  | "\($i) \($t): \(.VulnerabilityID) \(.PkgName) \(.InstalledVersion)"' "$D"/*.trivy.json
+```
+
 1. Import the images for the chart's `appVersion` into the registry (marketplace accepts
    linux/amd64 only; the build script picks that digest out of the multi-arch manifest):
 
@@ -31,7 +45,7 @@ Marketplace customers only receive a new Windmill version when a new bundle is s
    az acr import -n windmillmarketplace --source docker.io/library/postgres:18 --image postgres:18 --force
    ```
 
-2. Assemble the bundle sources with a new `#.#.#` bundle version: `./build.sh 1.0.1`
+2. Assemble the bundle sources with a new `#.#.#` bundle version: `./build.sh 1.0.2`
 
 3. On a Linux AMD64 host with Docker (the packaging tool does not run on macOS/ARM), with
    `dist/` copied to `~/wm-azmp` and `docker login windmillmarketplace.azurecr.io` done:
@@ -55,6 +69,7 @@ Marketplace customers only receive a new Windmill version when a new bundle is s
 | --- | --- | --- |
 | 1.0.0 | 1.866.0 | Submitted 10 November 2026. |
 | 1.0.1 | 1.873.0 (chart 4.0.320) | Built 13 November 2026 as `windmillmarketplace.azurecr.io/dev.windmill.enterprise:1.0.1` (`sha256:4242d41c33a1b2e0e75057f57f98bbe8586b4db688767e70008de9770484a616`) and submitted to Microsoft Partner Center the same day; in certification, not yet live. Changes vs 1.0.0: PostgreSQL persistence (50Gi on the cluster's default storage class); cluster-size warning and licence note in `createUiDefinition.json` (details below). |
+| 1.0.2 | chart `appVersion` at build time | Not built yet: build with `./build.sh 1.0.2`. Newer images without CVE-2023-49092 (`rsa` in `uv`) and CVE-2026-137197, CVE-2026-137198, CVE-2026-137199 (`cross-spawn` in the npm of `windmill-extra`). Needs a Windmill release that includes [windmill#13606](https://github.com/windmill-labs/windmill/pull/13606); the `cross-spawn` fix is in since 1.898.0. |
 
 Changes in 1.0.1, from the preview install test of 1.0.0 on 12 November 2026:
 
